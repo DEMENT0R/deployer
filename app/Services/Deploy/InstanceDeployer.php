@@ -32,7 +32,7 @@ class InstanceDeployer
         private readonly InstanceBackupService $backups,
     ) {}
 
-    public function deploy(Deployment $deployment): void
+    public function deploy(Deployment $deployment, ?Closure $keepAlive = null): void
     {
         $instance = $deployment->instance;
         $action = $deployment->action;
@@ -43,7 +43,13 @@ class InstanceDeployer
         }
         $deployment->initializeSteps($steps);
 
-        $onOutput = fn (string $chunk) => $deployment->appendOutput($chunk);
+        $onOutput = function (string $chunk) use ($deployment, $keepAlive): void {
+            $deployment->appendOutput($chunk);
+
+            if ($keepAlive) {
+                $keepAlive();
+            }
+        };
 
         try {
             // Внутри try: непройденная валидация пути должна попасть в лог деплоя и уронить его
@@ -55,6 +61,10 @@ class InstanceDeployer
                 : $this->pathValidator->resolve($instance);
 
             foreach ($action->steps() as $step) {
+                if ($keepAlive) {
+                    $keepAlive();
+                }
+
                 if (in_array($step, self::OPTIONAL_STEPS, true) && blank($this->stepCommand($instance, $step))) {
                     $deployment->markStepSuccess($step);
                     $steps[$step->value] = 'skipped';
