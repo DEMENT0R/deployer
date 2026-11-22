@@ -1,5 +1,6 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import BranchSelect from '@/Components/BranchSelect.vue';
 import DeployCommits from '@/Components/DeployCommits.vue';
 import DeployLog from '@/Components/DeployLog.vue';
 import DeploymentHistory from '@/Components/DeploymentHistory.vue';
@@ -63,40 +64,6 @@ const selectedBranch = ref(
 const branches = ref([...props.branches]);
 const refreshing = ref(false);
 const refreshError = ref(props.branchError ?? '');
-
-const UNITS = [
-    ['year', 31536000],
-    ['month', 2592000],
-    ['week', 604800],
-    ['day', 86400],
-    ['hour', 3600],
-    ['minute', 60],
-];
-
-// «3 days ago» рядом с веткой: без этого сортировка по свежести читается как случайная.
-const relativeTime = (iso) => {
-    const seconds = (Date.now() - new Date(iso).getTime()) / 1000;
-
-    if (Number.isNaN(seconds)) return null;
-    if (seconds < 60) return 'just now';
-
-    // Локаль задаём явно: интерфейс англоязычный, локаль браузера тут не при чём.
-    const formatter = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
-
-    for (const [unit, size] of UNITS) {
-        if (seconds >= size) {
-            return formatter.format(-Math.floor(seconds / size), unit);
-        }
-    }
-
-    return null;
-};
-
-const branchLabel = (branch) => {
-    const when = branch.committed_at ? relativeTime(branch.committed_at) : null;
-
-    return when ? `${branch.name} · ${when}` : branch.name;
-};
 
 const form = useForm({
     branch: selectedBranch.value,
@@ -518,23 +485,12 @@ onUnmounted(() => {
                                 Branch
                             </label>
                             <div class="flex gap-2">
-                                <select
+                                <BranchSelect
                                     id="branch"
                                     v-model="selectedBranch"
-                                    class="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-300"
+                                    :branches="branches"
                                     :disabled="isRunning"
-                                >
-                                    <option value="" disabled>
-                                        Select branch
-                                    </option>
-                                    <option
-                                        v-for="branch in branches"
-                                        :key="branch.name"
-                                        :value="branch.name"
-                                    >
-                                        {{ branchLabel(branch) }}
-                                    </option>
-                                </select>
+                                />
                                 <SecondaryButton
                                     type="button"
                                     :disabled="refreshing || isRunning"
