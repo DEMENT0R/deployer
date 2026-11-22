@@ -97,6 +97,10 @@ const gcErrors = reactive({});
 
 const isBusy = (instance) => ['pending', 'running'].includes(instance.latest_deployment?.status);
 
+// Префикс строки о деплое: занятый инстанс сразу говорит, чем именно он занят.
+const deploymentPrefix = (deployment) =>
+    deployment.status === 'pending' ? 'Queued' : deployment.status === 'running' ? 'Deploying' : 'Last';
+
 const runGc = (instance) => {
     if (
         instance.hold &&
@@ -244,10 +248,17 @@ onMounted(() => {
                             <span v-if="instance.hold.note">— {{ instance.hold.note }}</span>
                         </p>
                         <div class="mt-3 space-y-1 text-xs text-gray-400 dark:text-gray-500">
-                            <p v-if="instance.latest_deployment">
-                                Last: {{ instance.latest_deployment.action }}
+                            <p
+                                v-if="instance.latest_deployment"
+                                :class="isBusy(instance) ? 'text-amber-600 dark:text-amber-400' : ''"
+                            >
+                                {{ deploymentPrefix(instance.latest_deployment) }}:
+                                {{ instance.latest_deployment.action }}
                                 <span v-if="instance.latest_deployment.branch">
                                     ({{ instance.latest_deployment.branch }})
+                                </span>
+                                <span v-if="instance.latest_deployment.user">
+                                    by {{ instance.latest_deployment.user }}
                                 </span>
                             </p>
                             <p class="truncate">

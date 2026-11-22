@@ -27,7 +27,7 @@ class InstanceController extends Controller
 
         $instances = $request->user()
             ->accessibleInstances()
-            ->with(['holder:id,name', 'deployments' => fn ($query) => $query->latest()->limit(1)])
+            ->with(['holder:id,name', 'deployments' => fn ($query) => $query->latest()->limit(1), 'deployments.user:id,name'])
             ->orderBy('name')
             ->get();
 
@@ -127,7 +127,10 @@ class InstanceController extends Controller
             'tunnel_url' => $instance->tunnelUrl(),
             'default_branch' => $instance->default_branch,
             'hold' => $instance->holdSummary(),
-            'latest_deployment' => $latest ? $this->formatDeployment($latest) : null,
+            // Инициатор на карточке: занятый деплоем инстанс показывает, кто его занял.
+            'latest_deployment' => $latest
+                ? [...$this->formatDeployment($latest), 'user' => $latest->user?->name]
+                : null,
             // Чистка логов и Git gc с карточки — тем, кто может деплоить.
             'can_deploy' => $request->user()->can('deploy', $instance),
         ];
