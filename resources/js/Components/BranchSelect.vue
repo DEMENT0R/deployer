@@ -161,7 +161,7 @@ const onKeydown = (event) => {
 </script>
 
 <template>
-    <div class="relative" @focusout="onFocusOut">
+    <div class="relative flex-1 min-w-0" @focusout="onFocusOut">
         <input
             :id="id"
             type="text"
