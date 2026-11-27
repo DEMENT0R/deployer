@@ -326,17 +326,12 @@ const submit = () => {
                     </div>
 
                     <div class="border-t border-gray-200 px-4 py-3 text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
-                        Only the listed keys are shown and editable: the panel's
-                        <span class="font-mono">deployer.env_visible_keys</span> plus keys added to this
-                        instance above. Secrets are masked before leaving the server, so leave a masked
-                        field empty to keep its current value. The previous file is kept as
-                        <span class="font-mono">.env.backup</span> next to it. Saving also runs the instance's
-                        cache command in the target project, so a cached config does not keep serving the old
-                        values; the button next to Save does the same on its own, for edits made on the host.
-                        <template v-if="env.hidden_count">
-                            {{ env.hidden_count }} other variable(s) in this file are not displayed and are
-                            left untouched.
-                        </template>
+                        All variables found in this file are shown and editable. Secrets are masked before
+                        leaving the server, so leave a masked field empty to keep its current value. The
+                        previous file is kept as <span class="font-mono">.env.backup</span> next to it.
+                        Saving also runs the instance's cache command in the target project, so a cached
+                        config does not keep serving the old values; the button next to Save does the same
+                        on its own, for edits made on the host.
                     </div>
                 </form>
             </div>

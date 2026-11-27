@@ -46,7 +46,7 @@ class InstanceEnvTest extends TestCase
         $response->assertInertia(fn ($page) => $page
             ->component('Admin/Instances/Env')
             ->where('env.status', 'ok')
-            ->where('env.hidden_count', 1)
+            ->where('env.hidden_count', 0)
             ->has('env.file.size')
         );
 
@@ -63,9 +63,14 @@ class InstanceEnvTest extends TestCase
         $this->assertTrue($variables['DB_PASSWORD']['masked']);
         $this->assertSame('•••••••', $variables['DB_PASSWORD']['value']);
 
+        // Все ключи файла теперь показываются, а не только whitelist. UNLISTED_KEY попадает
+        // под шаблон *KEY* и потому маскируется, но сам ключ в ответе есть.
+        $this->assertTrue($variables['UNLISTED_KEY']['present']);
+        $this->assertTrue($variables['UNLISTED_KEY']['masked']);
+        $this->assertSame('••••••••', $variables['UNLISTED_KEY']['value']);
+
         // Незамаскированные секреты не должны доехать до браузера ни в каком виде.
         $response->assertDontSee('hunter2');
-        $response->assertDontSee('UNLISTED_KEY');
     }
 
     public function test_missing_env_is_reported_instead_of_failing(): void

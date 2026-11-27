@@ -2,10 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
-use App\Models\Instance;
-use App\Services\InstanceEnvService;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Validator;
 
 class UpdateInstanceEnvRequest extends FormRequest
 {
@@ -53,25 +50,25 @@ class UpdateInstanceEnvRequest extends FormRequest
     }
 
     /**
-     * @return list<callable>
+     * @return array<string, callable>
      */
     public function after(): array
     {
-        return [
-            function (Validator $validator): void {
-                $instance = $this->route('instance');
-
-                /** @var list<string> $visibleKeys */
-                $visibleKeys = $instance instanceof Instance
-                    ? app(InstanceEnvService::class)->managedKeys($instance)
-                    : config('deployer.env_visible_keys', []);
-
-                $unknown = array_diff(array_keys((array) $this->input('values', [])), $visibleKeys);
-
-                if ($unknown !== []) {
-                    $validator->errors()->add('values', 'Unknown variable: '.implode(', ', $unknown).'.');
-                }
-            },
-        ];
+        // ВРЕМЕННО: страница .env показывает все ключи файла, поэтому проверку
+        // «только managedKeys» отключили — иначе сохранение формы падало бы.
+        //
+        // $instance = $this->route('instance');
+        //
+        // /** @var list<string> $visibleKeys */
+        // $visibleKeys = $instance instanceof Instance
+        //     ? app(InstanceEnvService::class)->managedKeys($instance)
+        //     : config('deployer.env_visible_keys', []);
+        //
+        // $unknown = array_diff(array_keys((array) $this->input('values', [])), $visibleKeys);
+        //
+        // if ($unknown !== []) {
+        //     $validator->errors()->add('values', 'Unknown variable: '.implode(', ', $unknown).'.');
+        // }
+        return [];
     }
 }

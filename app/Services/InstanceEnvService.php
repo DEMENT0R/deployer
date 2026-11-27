@@ -73,7 +73,13 @@ class InstanceEnvService
 
         $parsed = $this->parse($contents);
 
-        $visibleKeys = $this->managedKeys($instance);
+        // ВРЕМЕННО: показываем все ключи файла, а не только managedKeys. Штатный список
+        // оставляем впереди, чтобы ещё не заведённые ключи по-прежнему было видно как «not set».
+        // $visibleKeys = $this->managedKeys($instance);
+        $visibleKeys = array_values(array_unique([
+            ...$this->managedKeys($instance),
+            ...array_keys($parsed),
+        ]));
 
         $variables = [];
 
@@ -228,9 +234,14 @@ class InstanceEnvService
             throw new EnvWriteException('Failed to read .env.');
         }
 
-        /** @var list<string> $visibleKeys */
-        $visibleKeys = $this->managedKeys($instance);
         $current = $this->parse($contents);
+
+        // ВРЕМЕННО: пишем все ключи, которые есть в файле, — страница теперь показывает их все.
+        /** @var list<string> $visibleKeys */
+        $visibleKeys = array_values(array_unique([
+            ...array_keys($current),
+            ...$this->managedKeys($instance),
+        ]));
         $changed = [];
 
         foreach ($values as $key => $value) {

@@ -120,8 +120,10 @@ class InstanceEnvCustomKeysTest extends TestCase
         $response = $this->actingAs($admin)->get(route('admin.instances.env', $instance));
 
         $variables = collect($response->viewData('page')['props']['env']['variables'])->keyBy('key');
-        $this->assertArrayNotHasKey('FEATURE_FLAG', $variables->all());
-        $response->assertInertia(fn ($page) => $page->where('env.hidden_count', 1));
+        // Ключ больше не управляемый, но лежит в файле — и потому всё равно отображается.
+        $this->assertArrayHasKey('FEATURE_FLAG', $variables->all());
+        $this->assertSame('on', $variables['FEATURE_FLAG']['value']);
+        $response->assertInertia(fn ($page) => $page->where('env.hidden_count', 0));
     }
 
     public function test_deleting_from_env_removes_all_lines_and_keeps_the_rest_intact(): void
