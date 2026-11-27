@@ -58,6 +58,35 @@ const creating = ref(false);
 const createError = computed(() => page.props.errors?.env);
 const cacheError = computed(() => page.props.errors?.cache);
 
+// Список из instances.custom_env_keys: такие ключи можно убрать из управляемых,
+// штатные из deployer.env_visible_keys — нет.
+const customSet = computed(() => new Set(props.env.custom_keys ?? []));
+const isCustom = (key) => customSet.value.has(key);
+
+const keyForm = useForm({ key: '' });
+const keyError = computed(() => page.props.errors?.key);
+
+const addKey = () => {
+    keyForm.post(route('admin.instances.env.keys.store', props.instance.id), {
+        preserveScroll: true,
+        onSuccess: () => keyForm.reset(),
+    });
+};
+
+const removingKey = ref(null);
+const removing = ref(false);
+
+const removeKey = (key, deleteFromEnv) => {
+    removing.value = true;
+
+    router.delete(route('admin.instances.env.keys.destroy', [props.instance.id, key]), {
+        data: { delete_from_env: deleteFromEnv },
+        preserveScroll: true,
+        onSuccess: () => (removingKey.value = null),
+        onFinish: () => (removing.value = false),
+    });
+};
+
 const clearing = ref(false);
 
 const clearCaches = () => {
@@ -175,6 +204,33 @@ const submit = () => {
                         <p class="text-sm text-red-800 dark:text-red-300">{{ form.errors.values }}</p>
                     </div>
 
+                    <div class="border-b border-gray-200 px-4 py-3 dark:border-gray-700">
+                        <label class="mb-1 block text-xs font-medium uppercase text-gray-500 dark:text-gray-400">
+                            Add variable
+                        </label>
+                        <div class="flex flex-wrap items-start gap-2">
+                            <div class="min-w-48 grow">
+                                <TextInput
+                                    v-model="keyForm.key"
+                                    class="block w-full font-mono text-sm"
+                                    placeholder="FEATURE_FLAG"
+                                    @keydown.enter.prevent="addKey"
+                                />
+                                <InputError class="mt-1" :message="keyForm.errors.key || keyError" />
+                            </div>
+                            <SecondaryButton
+                                type="button"
+                                :disabled="keyForm.processing || !keyForm.key"
+                                @click.prevent="addKey"
+                            >
+                                Add
+                            </SecondaryButton>
+                        </div>
+                        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                            The key is added to this instance's editable list; its value is written by Save below.
+                        </p>
+                    </div>
+
                     <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
                         <thead class="bg-gray-50 dark:bg-gray-900/50">
                             <tr>
@@ -185,13 +241,62 @@ const submit = () => {
                         <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
                             <tr v-for="variable in env.variables" :key="variable.key">
                                 <td class="w-64 px-4 py-2 align-top font-mono text-sm text-gray-900 dark:text-gray-100">
-                                    {{ variable.key }}
-                                    <span
-                                        v-if="variable.masked"
-                                        class="ms-2 rounded bg-gray-100 px-1.5 py-0.5 font-sans text-xs text-gray-600 dark:bg-gray-700 dark:text-gray-400"
-                                    >
-                                        masked
-                                    </span>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span>{{ variable.key }}</span>
+                                        <span
+                                            v-if="variable.masked"
+                                            class="rounded bg-gray-100 px-1.5 py-0.5 font-sans text-xs text-gray-600 dark:bg-gray-700 dark:text-gray-400"
+                                        >
+                                            masked
+                                        </span>
+                                        <span
+                                            v-if="isCustom(variable.key)"
+                                            class="rounded bg-indigo-50 px-1.5 py-0.5 font-sans text-xs text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300"
+                                        >
+                                            custom
+                                        </span>
+                                    </div>
+                                    <div v-if="isCustom(variable.key)" class="mt-1 font-sans text-xs">
+                                        <template v-if="removingKey === variable.key">
+                                            <div class="flex flex-wrap items-center gap-3">
+                                                <button
+                                                    type="button"
+                                                    class="text-red-600 hover:underline disabled:opacity-50 dark:text-red-400"
+                                                    :disabled="removing"
+                                                    @click.prevent="removeKey(variable.key, true)"
+                                                >
+                                                    Delete from .env
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    class="text-gray-600 hover:underline disabled:opacity-50 dark:text-gray-400"
+                                                    :disabled="removing"
+                                                    @click.prevent="removeKey(variable.key, false)"
+                                                >
+                                                    Stop managing
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    class="text-gray-500 hover:underline dark:text-gray-400"
+                                                    :disabled="removing"
+                                                    @click.prevent="removingKey = null"
+                                                >
+                                                    Cancel
+                                                </button>
+                                            </div>
+                                            <p class="mt-1 text-gray-500 dark:text-gray-400">
+                                                Delete removes the line from the file; Stop managing only hides it.
+                                            </p>
+                                        </template>
+                                        <button
+                                            v-else
+                                            type="button"
+                                            class="text-gray-500 hover:text-red-600 hover:underline dark:text-gray-400"
+                                            @click.prevent="removingKey = variable.key"
+                                        >
+                                            Remove…
+                                        </button>
+                                    </div>
                                 </td>
                                 <td class="px-4 py-2 text-sm">
                                     <TextInput
@@ -221,9 +326,10 @@ const submit = () => {
                     </div>
 
                     <div class="border-t border-gray-200 px-4 py-3 text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
-                        Only keys from <span class="font-mono">deployer.env_visible_keys</span> are shown and
-                        editable; secrets are masked before leaving the server, so leave a masked field empty
-                        to keep its current value. The previous file is kept as
+                        Only the listed keys are shown and editable: the panel's
+                        <span class="font-mono">deployer.env_visible_keys</span> plus keys added to this
+                        instance above. Secrets are masked before leaving the server, so leave a masked
+                        field empty to keep its current value. The previous file is kept as
                         <span class="font-mono">.env.backup</span> next to it. Saving also runs the instance's
                         cache command in the target project, so a cached config does not keep serving the old
                         values; the button next to Save does the same on its own, for edits made on the host.

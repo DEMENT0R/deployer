@@ -29,6 +29,7 @@ class Instance extends Model
         'migrate_command',
         'frontend_command',
         'test_command',
+        'custom_env_keys',
         'allowed_path_prefix',
         'screen_session',
         'serve_port',
@@ -44,6 +45,7 @@ class Instance extends Model
             'platform' => Platform::class,
             'serve_port' => 'integer',
             'is_active' => 'boolean',
+            'custom_env_keys' => 'array',
             'held_until' => 'datetime',
         ];
     }

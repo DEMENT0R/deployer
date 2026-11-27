@@ -28,6 +28,7 @@ class InstanceEnvService
      *     message: ?string,
      *     file: ?array{path: string, size: int, modified_at: ?string},
      *     variables: list<array{key: string, value: ?string, masked: bool, present: bool}>,
+     *     custom_keys: list<string>,
      *     hidden_count: int,
      *     example_available: bool
      * }
@@ -72,8 +73,7 @@ class InstanceEnvService
 
         $parsed = $this->parse($contents);
 
-        /** @var list<string> $visibleKeys */
-        $visibleKeys = config('deployer.env_visible_keys', []);
+        $visibleKeys = $this->managedKeys($instance);
 
         $variables = [];
 
@@ -96,6 +96,7 @@ class InstanceEnvService
             'message' => null,
             'file' => $meta,
             'variables' => $variables,
+            'custom_keys' => $this->customKeys($instance),
             'hidden_count' => count(array_diff(array_keys($parsed), $visibleKeys)),
             'example_available' => $example,
         ];
@@ -228,7 +229,7 @@ class InstanceEnvService
         }
 
         /** @var list<string> $visibleKeys */
-        $visibleKeys = config('deployer.env_visible_keys', []);
+        $visibleKeys = $this->managedKeys($instance);
         $current = $this->parse($contents);
         $changed = [];
 
@@ -290,6 +291,148 @@ class InstanceEnvService
     }
 
     /**
+     * Ключи, которые страница показывает и разрешает менять: штатный список из конфига плюс
+     * добавленные админом для этого конкретного инстанса.
+     *
+     * @return list<string>
+     */
+    public function managedKeys(Instance $instance): array
+    {
+        /** @var list<string> $configured */
+        $configured = config('deployer.env_visible_keys', []);
+
+        return array_values(array_unique([...$configured, ...$this->customKeys($instance)]));
+    }
+
+    /**
+     * Добавляет ключ в список управляемых для инстанса. Значение в .env не пишется —
+     * оно появится обычной правкой формы, когда админ его введёт.
+     *
+     * @throws EnvWriteException
+     */
+    public function addKey(Instance $instance, string $key): void
+    {
+        $key = trim($key);
+
+        if (! preg_match('/^[A-Za-z_][A-Za-z0-9_]{0,99}$/', $key)) {
+            throw new EnvWriteException(
+                'Use letters, digits and underscores, starting with a letter or underscore (max 100 characters).'
+            );
+        }
+
+        if (in_array($key, config('deployer.env_visible_keys', []), true)) {
+            throw new EnvWriteException("{$key} is already managed by the panel.");
+        }
+
+        if (in_array($key, config('deployer.env_reserved_keys', []), true)) {
+            throw new EnvWriteException("{$key} is reserved by the panel.");
+        }
+
+        $custom = $this->customKeys($instance);
+
+        if (in_array($key, $custom, true)) {
+            throw new EnvWriteException("{$key} is already managed for this instance.");
+        }
+
+        if (count($custom) >= (int) config('deployer.env_custom_keys_limit', 100)) {
+            throw new EnvWriteException('Too many custom variables for this instance.');
+        }
+
+        $instance->custom_env_keys = [...$custom, $key];
+        $instance->save();
+    }
+
+    /**
+     * Убирает ключ из списка управляемых. `$deleteFromEnv` дополнительно вырезает все его
+     * строки из файла; без него значение остаётся в .env и просто снова становится скрытым.
+     *
+     * @return bool изменился ли файл
+     *
+     * @throws PathValidationException
+     * @throws EnvWriteException
+     */
+    public function removeKey(Instance $instance, string $key, bool $deleteFromEnv): bool
+    {
+        $custom = $this->customKeys($instance);
+
+        if (! in_array($key, $custom, true)) {
+            throw new EnvWriteException("{$key} is not a custom variable of this instance.");
+        }
+
+        $fileChanged = $deleteFromEnv && $this->deleteKeyFromFile($instance, $key);
+
+        $instance->custom_env_keys = array_values(array_diff($custom, [$key]));
+        $instance->save();
+
+        return $fileChanged;
+    }
+
+    /**
+     * Вырезает строки ключа целиком, вместе с переводом строки, не трогая остальной файл:
+     * комментарии, порядок и кавычки чужих переменных остаются байт в байт. Ключ мог быть
+     * продублирован — удаляем все вхождения.
+     *
+     * @throws PathValidationException
+     * @throws EnvWriteException
+     */
+    private function deleteKeyFromFile(Instance $instance, string $key): bool
+    {
+        $path = $this->pathValidator->resolve($instance).DIRECTORY_SEPARATOR.'.env';
+
+        // Файла нет — вырезать нечего; снимать ключ из списка это не мешает.
+        if (! is_file($path)) {
+            return false;
+        }
+
+        if (! is_readable($path) || ! is_writable($path)) {
+            throw new EnvWriteException('The web/worker user cannot write this .env.');
+        }
+
+        $maxSize = (int) config('deployer.env_max_size');
+
+        if (filesize($path) > $maxSize) {
+            throw new EnvWriteException("The .env file is larger than {$maxSize} bytes and was not touched.");
+        }
+
+        $contents = file_get_contents($path);
+
+        if ($contents === false) {
+            throw new EnvWriteException('Failed to read .env.');
+        }
+
+        $updated = preg_replace(
+            '/^[ \t]*(?:export[ \t]+)?'.preg_quote($key, '/').'[ \t]*=[^\r\n]*\R?/m',
+            '',
+            $contents,
+        );
+
+        if ($updated === null || $updated === $contents) {
+            return false;
+        }
+
+        if (! @copy($path, $path.'.backup')) {
+            throw new EnvWriteException('Failed to write the .env.backup copy, nothing was changed.');
+        }
+
+        if (file_put_contents($path, $updated, LOCK_EX) === false) {
+            throw new EnvWriteException('Failed to write .env.');
+        }
+
+        return true;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function customKeys(Instance $instance): array
+    {
+        /** @var list<string> $keys */
+        $keys = $instance->custom_env_keys ?? [];
+
+        return array_values(array_unique($keys));
+    }
+
+    /**
      * Хвост строки берём как [^\r\n]*, а не .*$ — иначе на CRLF-файле «конец строки» не совпадёт.
      * Значение подставляем колбэком: в строке замены `$` и `\` пришлось бы экранировать.
      */
@@ -336,7 +479,7 @@ class InstanceEnvService
 
     /**
      * @param  array{path: string, size: int, modified_at: ?string}|null  $meta
-     * @return array{status: string, message: string, file: null|array{path: string, size: int, modified_at: ?string}, variables: list<never>, hidden_count: int, example_available: bool}
+     * @return array{status: string, message: string, file: null|array{path: string, size: int, modified_at: ?string}, variables: list<never>, custom_keys: list<never>, hidden_count: int, example_available: bool}
      */
     private function failure(
         string $status,
@@ -349,6 +492,7 @@ class InstanceEnvService
             'message' => $message,
             'file' => $meta,
             'variables' => [],
+            'custom_keys' => [],
             'hidden_count' => 0,
             'example_available' => $exampleAvailable,
         ];

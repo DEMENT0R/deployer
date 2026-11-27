@@ -10,6 +10,8 @@ use App\Exceptions\EnvWriteException;
 use App\Exceptions\PathValidationException;
 use App\Exceptions\ScreenException;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\DestroyInstanceEnvKeyRequest;
+use App\Http\Requests\Admin\StoreInstanceEnvKeyRequest;
 use App\Http\Requests\Admin\StoreInstanceEnvRequest;
 use App\Http\Requests\Admin\StoreInstanceRequest;
 use App\Http\Requests\Admin\UpdateInstanceEnvRequest;
@@ -135,6 +137,59 @@ class InstanceController extends Controller
         return $errors === []
             ? back()->with('success', $message)
             : back()->with('success', $message)->withErrors($errors);
+    }
+
+    /**
+     * Добавляет ключ в управляемые для этого инстанса. Значение пишется обычным Save —
+     * отдельного «создать переменную со значением» нет, чтобы не дублировать валидацию.
+     */
+    public function storeEnvKey(
+        StoreInstanceEnvKeyRequest $request,
+        Instance $instance,
+        InstanceEnvService $envService,
+    ): RedirectResponse {
+        $key = $request->validated()['key'];
+
+        try {
+            $envService->addKey($instance, $key);
+        } catch (EnvWriteException $exception) {
+            return back()->withErrors(['key' => $exception->getMessage()]);
+        }
+
+        Audit::record('env.key.added', $instance->name, "Key: {$key}", $instance);
+
+        return back()->with('success', "{$key} added to the editable list.");
+    }
+
+    /**
+     * Убирает ключ из списка. С `delete_from_env` вырезает и строки из файла — это отдельное
+     * явное действие, потому что «перестать показывать» и «стереть значение» — разные вещи.
+     */
+    public function destroyEnvKey(
+        DestroyInstanceEnvKeyRequest $request,
+        Instance $instance,
+        string $key,
+        InstanceEnvService $envService,
+    ): RedirectResponse {
+        $deleteFromEnv = (bool) ($request->validated()['delete_from_env'] ?? false);
+
+        try {
+            $fileChanged = $envService->removeKey($instance, $key, $deleteFromEnv);
+        } catch (EnvWriteException|PathValidationException $exception) {
+            return back()->withErrors(['key' => $exception->getMessage()]);
+        }
+
+        Audit::record(
+            'env.key.removed',
+            $instance->name,
+            ($fileChanged ? 'Deleted from .env: ' : 'Stopped managing: ').$key,
+            $instance,
+        );
+
+        return back()->with(
+            'success',
+            $fileChanged ? "{$key} removed from .env." : "{$key} is no longer managed.",
+        );
     }
 
     /** Та же чистка кнопкой: `.env` могли поправить руками на хосте, мимо панели. */
