@@ -1,6 +1,7 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import DeployStatusBadge from '@/Components/DeployStatusBadge.vue';
+import InstanceDatabaseName from '@/Components/InstanceDatabaseName.vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import { computed, onMounted, reactive } from 'vue';
@@ -264,7 +265,12 @@ onMounted(() => {
                             <p class="truncate">
                                 DB:
                                 <span v-if="!databases" class="text-gray-300 dark:text-gray-600">…</span>
-                                <span v-else>{{ databases[instance.id] ?? 'unknown' }}</span>
+                                <InstanceDatabaseName
+                                    v-else
+                                    :name="databases[instance.id]"
+                                    :instance="instance.name"
+                                    empty-text="unknown"
+                                />
                             </p>
                         </div>
                         <div class="mt-3 border-t border-gray-100 pt-3 text-xs dark:border-gray-700">

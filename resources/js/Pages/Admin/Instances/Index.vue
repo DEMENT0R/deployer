@@ -2,6 +2,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
+import InstanceDatabaseName from '@/Components/InstanceDatabaseName.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { onMounted } from 'vue';
 
@@ -70,10 +71,11 @@ const cloneRepo = (instance) => {
                                 <td class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">{{ instance.path }}</td>
                                 <td class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">
                                     <span v-if="!databases" class="text-gray-300 dark:text-gray-600">…</span>
-                                    <span v-else-if="databases[instance.id]">
-                                        {{ databases[instance.id] }}
-                                    </span>
-                                    <span v-else class="text-gray-400 dark:text-gray-500">—</span>
+                                    <InstanceDatabaseName
+                                        v-else
+                                        :name="databases[instance.id]"
+                                        :instance="instance.name"
+                                    />
                                 </td>
                                 <td class="px-4 py-3 text-sm">
                                     <a
