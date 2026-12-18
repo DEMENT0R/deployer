@@ -7,6 +7,13 @@
 
 ### Добавлено
 
+- **Перезапуск панели и её воркера очереди скриптом.** `scripts/restart-panel.sh` перезапускает
+  screen-сессии `deployer-server` (`php artisan serve` на `0.0.0.0:8888`) и `deployer-queue`:
+  воркер сначала получает `queue:restart` и дожидается конца текущего деплоя, затем обе сессии
+  поднимаются заново. Запускать под владельцем сессий; каталог, имена сессий, адрес, порт и
+  команду можно переопределить переменными `DEPLOYER_APP_DIR`, `DEPLOYER_SERVER_SESSION`,
+  `DEPLOYER_QUEUE_SESSION`, `DEPLOYER_SERVE_HOST`, `DEPLOYER_SERVE_PORT`, `DEPLOYER_QUEUE_COMMAND`;
+  `--force` гасит воркер без ожидания деплоя.
 - **Своя serve-команда у инстанса.** В **Admin → Instances** появилось поле `serve_command`:
   оно переопределяет `DEPLOYER_SERVE_COMMAND` для запуска стенда этого инстанса кнопкой
   **Start** на **Admin → Screens**. Пустое значение — используется глобальная настройка.
