@@ -53,10 +53,14 @@ class ScreenSessionService
             throw new ScreenException($exception->getMessage(), previous: $exception);
         }
 
+        $template = filled($instance->serve_command)
+            ? $instance->serve_command
+            : (string) config('deployer.serve_command');
+
         $command = str_replace(
             '{port}',
             (string) $instance->serve_port,
-            (string) config('deployer.serve_command'),
+            $template,
         );
 
         // `bash -lc`, а не разбор строки на аргументы: команда задаётся настройкой и остаётся

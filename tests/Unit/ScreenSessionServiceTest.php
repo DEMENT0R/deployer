@@ -48,6 +48,21 @@ class ScreenSessionServiceTest extends TestCase
         $this->assertSame(realpath($this->path), $runner->cwds[0]);
     }
 
+    public function test_start_uses_the_instance_serve_command_when_set(): void
+    {
+        $runner = $this->runner();
+        $service = $this->service($runner, runningAfterStart: true);
+
+        $service->start($this->makeInstance(
+            serveCommand: '~/local/php82/php artisan serve --host=0.0.0.0 --port={port}',
+        ));
+
+        $this->assertSame([
+            'screen', '-dmS', 'instance-1',
+            'bash', '-lc', '~/local/php82/php artisan serve --host=0.0.0.0 --port=8080',
+        ], $runner->commands[0]);
+    }
+
     public function test_start_refuses_an_instance_without_a_session_name_or_port(): void
     {
         $service = $this->service($this->runner(), runningAfterStart: true);
@@ -153,12 +168,14 @@ class ScreenSessionServiceTest extends TestCase
         ?string $session = 'instance-1',
         ?int $port = 8080,
         ?string $path = null,
+        ?string $serveCommand = null,
     ): Instance {
         return new Instance([
             'name' => 'MB 1',
             'path' => $path ?? $this->path,
             'screen_session' => $session,
             'serve_port' => $port,
+            'serve_command' => $serveCommand,
         ]);
     }
 

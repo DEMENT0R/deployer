@@ -48,6 +48,7 @@ class InstanceStoreTest extends TestCase
             'name' => 'Staging',
             'path' => '/var/www/app',
             'git_remote' => 'upstream',
+            'serve_command' => '~/local/php82/php artisan serve --port={port}',
         ]);
         $instance->users()->attach($tester);
 
@@ -60,6 +61,7 @@ class InstanceStoreTest extends TestCase
                 ->where('prefill.name', 'Staging (copy)')
                 ->where('prefill.path', '')
                 ->where('prefill.git_remote', 'upstream')
+                ->where('prefill.serve_command', '~/local/php82/php artisan serve --port={port}')
                 ->where('prefill.tester_ids', [$tester->id])
             );
     }
@@ -72,12 +74,17 @@ class InstanceStoreTest extends TestCase
             ->post(route('admin.instances.store'), $this->payload([
                 'screen_session' => 'laravel-test',
                 'serve_port' => '8080',
+                'serve_command' => '~/local/php82/php artisan serve --host=0.0.0.0 --port={port}',
             ]))
             ->assertSessionHasNoErrors();
 
         $instance = Instance::where('path', '/var/www/new')->firstOrFail();
         $this->assertSame('laravel-test', $instance->screen_session);
         $this->assertSame(8080, $instance->serve_port);
+        $this->assertSame(
+            '~/local/php82/php artisan serve --host=0.0.0.0 --port={port}',
+            $instance->serve_command,
+        );
     }
 
     public function test_a_serve_port_without_a_session_name_is_rejected(): void

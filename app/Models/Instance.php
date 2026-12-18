@@ -29,6 +29,7 @@ class Instance extends Model
         'migrate_command',
         'frontend_command',
         'test_command',
+        'serve_command',
         'custom_env_keys',
         'allowed_path_prefix',
         'screen_session',

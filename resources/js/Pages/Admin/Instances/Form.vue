@@ -50,6 +50,7 @@ const form = useForm({
     migrate_command: source?.migrate_command ?? 'php artisan migrate --force',
     frontend_command: source?.frontend_command ?? 'npm ci && npm run build',
     test_command: source?.test_command ?? '',
+    serve_command: source?.serve_command ?? '',
     allowed_path_prefix: source?.allowed_path_prefix ?? '',
     screen_session: source?.screen_session ?? '',
     serve_port: source?.serve_port ?? '',
@@ -278,6 +279,20 @@ const toggleTester = (id) => {
                         this instance by name in the session list. Leave empty if the instance is not
                         served from a screen session.
                     </p>
+
+                    <div>
+                        <InputLabel for="serve_command" value="Serve command" />
+                        <TextInput id="serve_command" v-model="form.serve_command" class="mt-1 block w-full" />
+                        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                            Command run inside the screen session when this instance is started.
+                            Leave empty to use <span class="font-mono">DEPLOYER_SERVE_COMMAND</span>.
+                            <span class="font-mono">{port}</span> is replaced with the serve port. Use an
+                            absolute path, or <span class="font-mono">~/…</span>, to run a different PHP
+                            binary, for example
+                            <span class="font-mono">~/local/php82/php artisan serve --host=0.0.0.0 --port={port}</span>.
+                        </p>
+                        <InputError class="mt-2" :message="form.errors.serve_command" />
+                    </div>
 
                     <div class="flex items-center gap-2">
                         <Checkbox id="is_active" v-model:checked="form.is_active" />
