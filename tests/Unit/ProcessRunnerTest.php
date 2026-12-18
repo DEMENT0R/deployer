@@ -40,4 +40,32 @@ class ProcessRunnerTest extends TestCase
             @unlink($file);
         }
     }
+
+    public function test_login_shell_environment_reaches_child_processes(): void
+    {
+        $keys = ['HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL'];
+        $original = [];
+
+        foreach ($keys as $key) {
+            $original[$key] = getenv($key);
+            putenv("{$key}=test-{$key}");
+        }
+
+        try {
+            $result = (new ProcessRunner)->run(
+                [PHP_BINARY, '-r', 'echo json_encode(array_map("getenv", '.var_export($keys, true).'));'],
+                base_path(),
+            );
+
+            $this->assertTrue($result->successful);
+            $this->assertSame(
+                array_map(fn (string $key): string => "test-{$key}", $keys),
+                json_decode($result->output, true),
+            );
+        } finally {
+            foreach ($original as $key => $value) {
+                putenv($value === false ? $key : "{$key}={$value}");
+            }
+        }
+    }
 }

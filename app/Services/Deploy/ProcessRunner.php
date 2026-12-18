@@ -114,6 +114,9 @@ class ProcessRunner
      * not the OS environment. On Windows the lost SystemRoot makes git fail with
      * "getaddrinfo() thread failed to start", so carry the essentials over here.
      *
+     * На Linux HOME и данные пользователя нужны `bash -lc`: без них логин-профиль
+     * не подхватывает PATH с нужным php (phpenv, локальные сборки).
+     *
      * @var list<string>
      */
     private const INHERITED_ENV_KEYS = [
@@ -133,6 +136,12 @@ class ProcessRunner
         'HOMEDRIVE',
         'HOMEPATH',
         'USERNAME',
+        'HOME',
+        'USER',
+        'LOGNAME',
+        'SHELL',
+        'LANG',
+        'LC_ALL',
     ];
 
     /**
