@@ -31,6 +31,8 @@ class ScreenSessionServiceTest extends TestCase
             // Проверка «сессия жива» в тестах не должна ничего ждать.
             'deployer.screen_start_check_delay' => 0,
         ]);
+
+        @unlink($this->logPath());
     }
 
     public function test_start_runs_serve_inside_a_detached_screen_in_the_instance_path(): void
@@ -42,9 +44,10 @@ class ScreenSessionServiceTest extends TestCase
 
         $this->assertSame('instance-1', $session);
         $this->assertSame([
-            'screen', '-dmS', 'instance-1',
+            'screen', '-L', '-Logfile', $this->logPath(), '-dmS', 'instance-1',
             'bash', '-lc', 'php artisan serve --host=0.0.0.0 --port=8080',
         ], $runner->commands[0]);
+        $this->assertSame(['screen', '-S', 'instance-1', '-X', 'log', 'off'], $runner->commands[1]);
         $this->assertSame(realpath($this->path), $runner->cwds[0]);
     }
 
@@ -58,7 +61,7 @@ class ScreenSessionServiceTest extends TestCase
         ));
 
         $this->assertSame([
-            'screen', '-dmS', 'instance-1',
+            'screen', '-L', '-Logfile', $this->logPath(), '-dmS', 'instance-1',
             'bash', '-lc', '~/local/php82/php artisan serve --host=0.0.0.0 --port=8080',
         ], $runner->commands[0]);
     }
@@ -93,6 +96,23 @@ class ScreenSessionServiceTest extends TestCase
         $this->expectExceptionMessage('died right after start');
 
         $service->start($this->makeInstance());
+    }
+
+    public function test_start_includes_command_output_when_the_session_dies(): void
+    {
+        $runner = $this->runner();
+        $service = $this->service($runner, runningAfterStart: false);
+        file_put_contents($this->logPath(), "PHP Fatal error: custom failure\r\n");
+
+        try {
+            $service->start($this->makeInstance());
+            $this->fail('Expected ScreenException.');
+        } catch (ScreenException $exception) {
+            $this->assertStringContainsString('died right after start', $exception->getMessage());
+            $this->assertStringContainsString("Command output:\nPHP Fatal error: custom failure", $exception->getMessage());
+        }
+
+        $this->assertFileDoesNotExist($this->logPath());
     }
 
     public function test_start_reports_a_missing_instance_path(): void
@@ -137,7 +157,7 @@ class ScreenSessionServiceTest extends TestCase
         $this->assertTrue($restarted);
         $this->assertSame(['screen', '-S', 'instance-1', '-X', 'quit'], $runner->commands[0]);
         $this->assertSame([
-            'screen', '-dmS', 'instance-1',
+            'screen', '-L', '-Logfile', $this->logPath(), '-dmS', 'instance-1',
             'bash', '-lc', 'php artisan serve --host=0.0.0.0 --port=8080',
         ], $runner->commands[1]);
     }
@@ -209,6 +229,11 @@ class ScreenSessionServiceTest extends TestCase
         };
     }
 
+    private function logPath(): string
+    {
+        return sys_get_temp_dir().'/deployer-screen-test.log';
+    }
+
     private function service(
         ProcessRunner $runner,
         bool $runningBeforeStart = false,
@@ -232,11 +257,25 @@ class ScreenSessionServiceTest extends TestCase
             }
         };
 
-        return new class($runner, new PathValidator, $monitor) extends ScreenSessionService
+        return new class($runner, new PathValidator, $monitor, $this->logPath()) extends ScreenSessionService
         {
+            public function __construct(
+                ProcessRunner $runner,
+                PathValidator $pathValidator,
+                ScreenMonitorService $monitor,
+                private readonly string $logPath,
+            ) {
+                parent::__construct($runner, $pathValidator, $monitor);
+            }
+
             protected function supported(): bool
             {
                 return true;
+            }
+
+            protected function startupLogPath(): string|false
+            {
+                return $this->logPath;
             }
         };
     }
@@ -258,11 +297,25 @@ class ScreenSessionServiceTest extends TestCase
             }
         };
 
-        return new class($runner, new PathValidator, $monitor) extends ScreenSessionService
+        return new class($runner, new PathValidator, $monitor, $this->logPath()) extends ScreenSessionService
         {
+            public function __construct(
+                ProcessRunner $runner,
+                PathValidator $pathValidator,
+                ScreenMonitorService $monitor,
+                private readonly string $logPath,
+            ) {
+                parent::__construct($runner, $pathValidator, $monitor);
+            }
+
             protected function supported(): bool
             {
                 return true;
+            }
+
+            protected function startupLogPath(): string|false
+            {
+                return $this->logPath;
             }
         };
     }

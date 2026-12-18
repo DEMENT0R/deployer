@@ -63,28 +63,48 @@ class ScreenSessionService
             $template,
         );
 
-        // `bash -lc`, а не разбор строки на аргументы: команда задаётся настройкой и остаётся
-        // shell-строкой, как composer/frontend-команды инстанса, а логин-профиль подтягивает
-        // PATH до нужного php (phpenv, кастомные сборки).
-        $result = $this->runner->run(
-            ['screen', '-dmS', $session, 'bash', '-lc', $command],
-            $cwd,
-            null,
-            self::TIMEOUT,
-        );
+        $log = $this->startupLogPath();
+        $screenCommand = ['screen'];
 
-        if (! $result->successful) {
-            throw new ScreenException($result->combinedOutput() ?: 'Failed to start the screen session.');
+        if (is_string($log)) {
+            $screenCommand = array_merge($screenCommand, ['-L', '-Logfile', $log]);
         }
 
-        // screen отсоединяется мгновенно и всегда с нулём: упавшую внутри команду видно
-        // только по тому, что сессии нет. Иначе панель отрапортует об успехе на пустом месте.
-        usleep(max(0, (int) config('deployer.screen_start_check_delay', 700)) * 1000);
-
-        if (! $this->monitor->exists($session)) {
-            throw new ScreenException(
-                "Session \"{$session}\" died right after start. Check the serve command and the instance path: {$command}"
+        try {
+            // `bash -lc`, а не разбор строки на аргументы: команда задаётся настройкой и остаётся
+            // shell-строкой, как composer/frontend-команды инстанса, а логин-профиль подтягивает
+            // PATH до нужного php (phpenv, кастомные сборки).
+            $result = $this->runner->run(
+                array_merge($screenCommand, ['-dmS', $session, 'bash', '-lc', $command]),
+                $cwd,
+                null,
+                self::TIMEOUT,
             );
+
+            if (! $result->successful) {
+                throw new ScreenException($result->combinedOutput() ?: 'Failed to start the screen session.');
+            }
+
+            // screen отсоединяется мгновенно и всегда с нулём: упавшую внутри команду видно
+            // только по тому, что сессии нет. Иначе панель отрапортует об успехе на пустом месте.
+            usleep(max(0, (int) config('deployer.screen_start_check_delay', 700)) * 1000);
+
+            if (! $this->monitor->exists($session)) {
+                $message = "Session \"{$session}\" died right after start. Check the serve command and the instance path: {$command}";
+                $output = $this->startupOutput($log);
+
+                if ($output !== null) {
+                    $message .= "\n\nCommand output:\n".$output;
+                }
+
+                throw new ScreenException($message);
+            }
+
+            $this->disableStartupLog($session);
+        } finally {
+            if (is_string($log) && is_file($log)) {
+                @unlink($log);
+            }
         }
 
         return $session;
@@ -135,6 +155,43 @@ class ScreenSessionService
     protected function supported(): bool
     {
         return PHP_OS_FAMILY !== 'Windows';
+    }
+
+    /** Отдельным методом ради тестов: путь к логу старта. */
+    protected function startupLogPath(): string|false
+    {
+        return tempnam(sys_get_temp_dir(), 'deployer-screen-');
+    }
+
+    /** Вывод команды к моменту смерти сессии; screen пишет его в лог, пока сессия живёт. */
+    private function startupOutput(string|false $log): ?string
+    {
+        if (! is_string($log) || ! is_file($log)) {
+            return null;
+        }
+
+        $output = trim(str_replace(["\r\n", "\r"], "\n", (string) @file_get_contents($log)));
+
+        if ($output === '') {
+            return null;
+        }
+
+        return mb_strlen($output) > 2000 ? '…'.mb_substr($output, -2000) : $output;
+    }
+
+    /** Лог нужен только на время проверки запуска; живой сессии он больше не нужен. */
+    private function disableStartupLog(string $session): void
+    {
+        try {
+            $this->runner->run(
+                ['screen', '-S', $session, '-X', 'log', 'off'],
+                base_path(),
+                null,
+                self::TIMEOUT,
+            );
+        } catch (Throwable) {
+            // Сессия уже поднята: ошибка выключения лога не должна превращать запуск в падение.
+        }
     }
 
     /**
