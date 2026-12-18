@@ -4,7 +4,9 @@ namespace App\Services\Deploy;
 
 use App\Exceptions\DeployException;
 use Closure;
+use Dotenv\Dotenv;
 use Symfony\Component\Process\Process;
+use Throwable;
 
 class ProcessRunner
 {
@@ -134,7 +136,12 @@ class ProcessRunner
     ];
 
     /**
-     * @return array<string, string>
+     * Laravel кладёт переменные своего .env в окружение процесса (PutenvAdapter), а Symfony
+     * по умолчанию прокидывает их всем дочерним процессам. Целевой проект тогда видит
+     * DB_CONNECTION, APP_KEY, CACHE_STORE панели вместо значений из собственного .env.
+     * false для ключа заставляет Symfony удалить переменную из окружения ребёнка.
+     *
+     * @return array<string, string|false>
      */
     private function environment(): array
     {
@@ -148,7 +155,11 @@ class ProcessRunner
             }
         }
 
-        $env = array_merge($env, config('deployer.git_env', []));
+        $env = array_merge(
+            $this->panelEnvKeys(),
+            $env,
+            config('deployer.git_env', []),
+        );
 
         if ($profile = config('deployer.git_userprofile')) {
             $env['USERPROFILE'] = $profile;
@@ -156,5 +167,25 @@ class ProcessRunner
         }
 
         return $env;
+    }
+
+    /**
+     * @return array<string, false>
+     */
+    private function panelEnvKeys(): array
+    {
+        try {
+            $path = $this->environmentFile();
+            $variables = is_file($path) ? Dotenv::parse((string) file_get_contents($path)) : [];
+        } catch (Throwable) {
+            return [];
+        }
+
+        return array_fill_keys(array_keys($variables), false);
+    }
+
+    protected function environmentFile(): string
+    {
+        return app()->environmentFilePath();
     }
 }
